@@ -1,0 +1,43 @@
+{
+  "name": "upload-email-platform",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "npm@11.5.1",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run build:shared && concurrently \"npm:dev:api\" \"npm:dev:worker\" \"npm:dev:web\"",
+    "dev:infra": "docker compose up -d postgres redis minio mailhog",
+    "dev:api": "npm --workspace @platform/api run start:dev",
+    "dev:worker": "npm --workspace @platform/api run start:worker",
+    "dev:web": "npm --workspace @platform/web run dev",
+    "smoke:contacts-engine": "node scripts/smoke-contacts-engine.mjs",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "build:shared": "npm --workspace @platform/shared run build",
+    "build:api": "npm --workspace @platform/api run build",
+    "build:web": "npm --workspace @platform/web run build",
+    "lint": "npm run lint:shared && npm run lint:api && npm run lint:web",
+    "lint:shared": "npm --workspace @platform/shared run lint",
+    "lint:api": "npm --workspace @platform/api run lint",
+    "lint:web": "npm --workspace @platform/web run lint",
+    "test": "npm run test:api && npm run test:web",
+    "test:api": "npm --workspace @platform/api run test",
+    "test:web": "npm --workspace @platform/web run test",
+    "test:e2e": "npm --workspace @platform/api run test:e2e",
+    "format": "prettier --write .",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.2.10",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,json,md,yml,yaml}": "prettier --write"
+  }
+}

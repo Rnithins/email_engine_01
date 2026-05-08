@@ -1,0 +1,68 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply font-body antialiased text-ink dark:text-white;
+    background:
+      radial-gradient(circle at top left, rgba(124, 168, 255, 0.22), transparent 26%),
+      radial-gradient(circle at bottom right, rgba(255, 193, 135, 0.18), transparent 22%),
+      linear-gradient(180deg, #f5f7fb 0%, #edf2f9 50%, #e7edf6 100%);
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+
+  :root.dark body {
+    background:
+      radial-gradient(circle at top left, rgba(85, 125, 255, 0.18), transparent 24%),
+      radial-gradient(circle at bottom right, rgba(255, 173, 88, 0.12), transparent 22%),
+      linear-gradient(180deg, #070a11 0%, #0a1017 45%, #081019 100%);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(16, 18, 24, 0.3) transparent;
+  }
+
+  *::selection {
+    background: rgba(121, 168, 255, 0.28);
+    color: inherit;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+}
+
+@layer utilities {
+  .glass-input {
+    @apply rounded-2xl border border-white/60 bg-white/70 px-4 py-3 text-sm text-ink outline-none transition placeholder:text-ash/50 focus:border-aurora focus:ring-4 focus:ring-aurora/10 dark:border-white/10 dark:bg-white/10 dark:text-white dark:placeholder:text-white/40;
+  }
+
+  .glass-button {
+    @apply inline-flex items-center justify-center rounded-full border border-white/70 bg-white/80 px-4 py-2.5 text-sm font-semibold text-ink shadow-sm transition hover:-translate-y-0.5 hover:bg-white dark:border-white/10 dark:bg-white/10 dark:text-white dark:hover:bg-white/20;
+  }
+
+  .gradient-button {
+    @apply inline-flex items-center justify-center rounded-full bg-[linear-gradient(135deg,#111827,#2d436d)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(17,24,39,0.24)] transition hover:-translate-y-0.5 dark:bg-[linear-gradient(135deg,#f2f7ff,#aac7ff)] dark:text-slate-950;
+  }
+}

@@ -1,0 +1,31 @@
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  FileStack,
+  Mail,
+  Search,
+  Settings2,
+  Shield,
+  Tags,
+  UploadCloud,
+  UserRoundSearch,
+  Users,
+} from 'lucide-react';
+
+export const navigationItems = [
+  { to: '/', label: 'Dashboard', icon: Activity },
+  { to: '/upload', label: 'Upload Center', icon: UploadCloud },
+  { to: '/imports', label: 'Import History', icon: FileStack },
+  { to: '/jobs', label: 'Job Monitoring', icon: FileStack },
+  { to: '/contacts', label: 'Contacts', icon: Users },
+  { to: '/segments', label: 'Segments', icon: UserRoundSearch },
+  { to: '/tags', label: 'Tags', icon: Tags },
+  { to: '/suppression', label: 'Suppression', icon: Shield },
+  { to: '/email', label: 'Email Campaigns', icon: Mail },
+  { to: '/audit', label: 'Audit Logs', icon: Shield },
+  { to: '/failed-jobs', label: 'Failed Jobs', icon: AlertTriangle },
+  { to: '/dlq', label: 'DLQ Recovery', icon: Search },
+  { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/settings', label: 'Settings', icon: Settings2 },
+];

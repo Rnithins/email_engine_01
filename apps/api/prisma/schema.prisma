@@ -1,0 +1,684 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  OPERATOR
+  AUDITOR
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  OPERATOR
+  AUDITOR
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  PAUSED
+  COMPLETED
+  FAILED
+  PARTIAL_SUCCESS
+  CANCELED
+}
+
+enum FileStatus {
+  UPLOADED
+  PROCESSING
+  PROCESSED
+  FAILED
+  DELETED
+}
+
+enum ContactStatus {
+  SUBSCRIBED
+  UNSUBSCRIBED
+  BOUNCED
+  COMPLAINED
+  PENDING
+  DELETED
+  ACTIVE
+  SUPPRESSED
+}
+
+enum AuditLevel {
+  INFO
+  WARN
+  ERROR
+}
+
+enum EmailJobStatus {
+  DRAFT
+  SCHEDULED
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  PARTIAL_SUCCESS
+}
+
+enum EmailLogStatus {
+  QUEUED
+  SENT
+  FAILED
+  OPENED
+  CLICKED
+  BOUNCED
+  COMPLAINED
+}
+
+enum QueueFailureStatus {
+  OPEN
+  REQUEUED
+  RESOLVED
+}
+
+enum OutboxStatus {
+  PENDING
+  DISPATCHING
+  DISPATCHED
+  FAILED
+}
+
+enum ImportStatus {
+  UPLOADING
+  QUEUED
+  PROCESSING
+  PAUSED
+  COMPLETED
+  FAILED
+  PARTIAL_SUCCESS
+  CANCELED
+}
+
+enum ImportMode {
+  UPSERT
+  INSERT_ONLY
+  UPDATE_ONLY
+}
+
+enum MergeStrategy {
+  KEEP_EXISTING
+  OVERWRITE_EXISTING
+  MOST_RECENT
+}
+
+enum SuppressionType {
+  UNSUBSCRIBE
+  BOUNCE
+  COMPLAINT
+  MANUAL
+}
+
+enum SuppressionScope {
+  GLOBAL
+  WORKSPACE
+}
+
+enum SegmentType {
+  DYNAMIC
+  STATIC
+}
+
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  BOOLEAN
+  DATE
+  JSON
+}
+
+enum ActivityType {
+  IMPORT_CREATED
+  IMPORT_COMPLETED
+  IMPORT_FAILED
+  CONTACT_CREATED
+  CONTACT_UPDATED
+  CONTACT_DELETED
+  CONTACT_RESTORED
+  TAG_ASSIGNED
+  TAG_REMOVED
+  SEGMENT_SAVED
+  SUPPRESSION_ADDED
+  EXPORT_REQUESTED
+}
+
+model Workspace {
+  id                 String             @id @default(uuid())
+  name               String
+  slug               String             @unique
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  defaultUsers       User[]             @relation("DefaultWorkspace")
+  members            WorkspaceMember[]
+  uploadedFiles      UploadedFile[]
+  jobs               Job[]
+  contacts           Contact[]
+  imports            ContactImport[]
+  tags               Tag[]
+  segments           Segment[]
+  suppressionEntries SuppressionEntry[]
+  customFields       CustomField[]
+  auditLogs          AuditLog[]
+  activities         Activity[]
+  failedJobs         FailedJob[]
+  emailTemplates     EmailTemplate[]
+  emailJobs          EmailJob[]
+}
+
+model User {
+  id                 String            @id @default(uuid())
+  email              String            @unique
+  passwordHash       String?
+  firstName          String
+  lastName           String
+  role               UserRole          @default(OPERATOR)
+  oidcSubject        String?           @unique
+  oidcProvider       String?
+  defaultWorkspaceId String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  defaultWorkspace   Workspace?        @relation("DefaultWorkspace", fields: [defaultWorkspaceId], references: [id], onDelete: SetNull)
+  workspaceMemberships WorkspaceMember[]
+  refreshTokens      RefreshToken[]
+  uploadedFiles      UploadedFile[]
+  jobs               Job[]
+  importsCreated     ContactImport[]
+  emailJobs          EmailJob[]
+  contacts           Contact[]
+  auditLogs          AuditLog[]
+  tagsCreated        Tag[]
+  segmentsCreated    Segment[]
+  suppressionsCreated SuppressionEntry[]
+  contactTagsAssigned ContactTag[]
+  activities         Activity[]
+}
+
+model WorkspaceMember {
+  workspaceId String
+  userId      String
+  role        WorkspaceRole @default(OPERATOR)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId, role])
+}
+
+model RefreshToken {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenHash  String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model UploadedFile {
+  id           String        @id @default(uuid())
+  workspaceId  String?
+  fileName     String
+  objectKey    String        @unique
+  mimeType     String
+  fileSize     BigInt
+  checksum     String?
+  status       FileStatus    @default(UPLOADED)
+  uploadedById String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  workspace    Workspace?    @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  uploadedBy   User          @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  job          Job?
+  contactImport ContactImport?
+
+  @@index([uploadedById, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@index([status])
+}
+
+model Job {
+  id              String         @id @default(uuid())
+  workspaceId     String?
+  uploadedFileId  String         @unique
+  createdById     String
+  status          JobStatus      @default(PENDING)
+  totalRows       Int            @default(0)
+  processedRows   Int            @default(0)
+  successfulRows  Int            @default(0)
+  failedRows      Int            @default(0)
+  errorSummary    Json?
+  metadata        Json?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  lastHeartbeatAt DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  workspace       Workspace?     @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  uploadedFile    UploadedFile   @relation(fields: [uploadedFileId], references: [id], onDelete: Restrict)
+  createdBy       User           @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  contactImport   ContactImport?
+  contacts        Contact[]
+  auditLogs       AuditLog[]
+  emailJobs       EmailJob[]
+  failedJobs      FailedJob[]
+  checkpoints     JobCheckpoint[]
+  outboxEvents    OutboxEvent[]
+
+  @@index([status, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@index([createdById, createdAt])
+}
+
+model ContactImport {
+  id               String        @id @default(uuid())
+  workspaceId      String
+  uploadedById     String
+  uploadedFileId   String        @unique
+  jobId            String?       @unique
+  status           ImportStatus  @default(QUEUED)
+  mode             ImportMode    @default(UPSERT)
+  mergeStrategy    MergeStrategy @default(KEEP_EXISTING)
+  fileName         String
+  fileChecksum     String?
+  detectedHeaders  Json?
+  fieldMapping     Json?
+  stats            Json?
+  totalRows        Int           @default(0)
+  processedRows    Int           @default(0)
+  importedRows     Int           @default(0)
+  duplicateRows    Int           @default(0)
+  invalidRows      Int           @default(0)
+  objectKey        String?
+  failedRowsObjectKey String?
+  startedAt        DateTime?
+  pausedAt         DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  workspace        Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  uploadedBy       User          @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  uploadedFile     UploadedFile  @relation(fields: [uploadedFileId], references: [id], onDelete: Restrict)
+  job              Job?          @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  errors           ImportError[]
+  contacts         Contact[]
+  auditLogs        AuditLog[]
+  activities       Activity[]
+
+  @@index([workspaceId, status, createdAt])
+  @@index([uploadedById, createdAt])
+}
+
+model ImportError {
+  id            String        @id @default(uuid())
+  importId      String
+  rowNumber     Int
+  fieldName     String?
+  code          String
+  message       String
+  rawRow        Json?
+  normalizedRow Json?
+  isDuplicate   Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  contactImport ContactImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+
+  @@index([importId, rowNumber])
+  @@index([code, createdAt])
+}
+
+model JobCheckpoint {
+  id               String   @id @default(uuid())
+  jobId            String
+  lastProcessedRow Int      @default(0)
+  batchNumber      Int      @default(0)
+  snapshot         Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  job              Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, batchNumber])
+  @@index([jobId, updatedAt])
+}
+
+model Contact {
+  id               String             @id @default(uuid())
+  workspaceId      String?
+  email            String
+  normalizedEmail  String?
+  externalId       String?
+  firstName        String?
+  lastName         String?
+  company          String?
+  phone            String?
+  phoneNormalized  String?
+  status           ContactStatus      @default(SUBSCRIBED)
+  metadata         Json?
+  sourceJobId      String?
+  sourceImportId   String?
+  createdById      String?
+  suppressedAt     DateTime?
+  lastActivityAt   DateTime?
+  deletedAt        DateTime?
+  mergedIntoId     String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  workspace        Workspace?         @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  sourceJob        Job?               @relation(fields: [sourceJobId], references: [id], onDelete: SetNull)
+  sourceImport     ContactImport?     @relation(fields: [sourceImportId], references: [id], onDelete: SetNull)
+  createdBy        User?              @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  mergedInto       Contact?           @relation("ContactMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedChildren   Contact[]          @relation("ContactMerge")
+  tags             ContactTag[]
+  customFieldValues ContactCustomFieldValue[]
+  emailLogs        EmailLog[]
+  activities       Activity[]
+
+  @@unique([workspaceId, normalizedEmail])
+  @@unique([workspaceId, externalId])
+  @@index([sourceJobId, createdAt])
+  @@index([sourceImportId, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, phoneNormalized])
+  @@index([workspaceId, company])
+}
+
+model AuditLog {
+  id          String         @id @default(uuid())
+  workspaceId String?
+  importId    String?
+  jobId       String?
+  actorId     String?
+  level       AuditLevel     @default(INFO)
+  action      String
+  entityType  String
+  entityId    String?
+  message     String
+  rowNumber   Int?
+  payload     Json?
+  createdAt   DateTime       @default(now())
+  workspace   Workspace?     @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  contactImport ContactImport? @relation(fields: [importId], references: [id], onDelete: SetNull)
+  job         Job?           @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  actor       User?          @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([jobId, createdAt])
+  @@index([importId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([entityType, entityId])
+  @@index([level, createdAt])
+}
+
+model Tag {
+  id          String      @id @default(uuid())
+  workspaceId String
+  name        String
+  slug        String
+  color       String?
+  createdById String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  contacts    ContactTag[]
+
+  @@unique([workspaceId, name])
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, createdAt])
+}
+
+model ContactTag {
+  contactId     String
+  tagId         String
+  assignedById  String?
+  assignedAt    DateTime @default(now())
+  contact       Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag           Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  assignedBy    User?    @relation(fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@id([contactId, tagId])
+  @@index([tagId, assignedAt])
+}
+
+model Segment {
+  id                String      @id @default(uuid())
+  workspaceId       String
+  name              String
+  description       String?
+  type              SegmentType @default(DYNAMIC)
+  definition        Json
+  lastComputedCount Int         @default(0)
+  createdById       String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  workspace         Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy         User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  activities        Activity[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, createdAt])
+}
+
+model SuppressionEntry {
+  id              String           @id @default(uuid())
+  workspaceId     String?
+  scope           SuppressionScope @default(WORKSPACE)
+  email           String
+  normalizedEmail String
+  reason          SuppressionType
+  note            String?
+  source          String?
+  createdById     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  workspace       Workspace?       @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  createdBy       User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([scope, normalizedEmail])
+  @@index([workspaceId, normalizedEmail])
+}
+
+model CustomField {
+  id          String          @id @default(uuid())
+  workspaceId String
+  name        String
+  key         String
+  type        CustomFieldType
+  config      Json?
+  isRequired  Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  values      ContactCustomFieldValue[]
+
+  @@unique([workspaceId, key])
+  @@index([workspaceId, createdAt])
+}
+
+model ContactCustomFieldValue {
+  contactId     String
+  customFieldId String
+  value         Json
+  updatedAt     DateTime    @updatedAt
+  contact       Contact     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  customField   CustomField @relation(fields: [customFieldId], references: [id], onDelete: Cascade)
+
+  @@id([contactId, customFieldId])
+  @@index([customFieldId])
+}
+
+model Activity {
+  id          String       @id @default(uuid())
+  workspaceId String
+  actorId     String?
+  contactId   String?
+  importId    String?
+  segmentId   String?
+  type        ActivityType
+  message     String
+  metadata    Json?
+  createdAt   DateTime     @default(now())
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor       User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  contact     Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  contactImport ContactImport? @relation(fields: [importId], references: [id], onDelete: SetNull)
+  segment     Segment?     @relation(fields: [segmentId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([contactId, createdAt])
+  @@index([importId, createdAt])
+  @@index([segmentId, createdAt])
+}
+
+model EmailTemplate {
+  id          String     @id @default(uuid())
+  workspaceId String?
+  name        String     @unique
+  subject     String
+  htmlBody    String
+  textBody    String?
+  version     Int        @default(1)
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  emailJobs   EmailJob[]
+
+  @@index([workspaceId, createdAt])
+}
+
+model EmailJob {
+  id                 String         @id @default(uuid())
+  workspaceId        String?
+  createdById        String
+  templateId         String
+  sourceJobId        String?
+  status             EmailJobStatus @default(DRAFT)
+  scheduleAt         DateTime?
+  startedAt          DateTime?
+  completedAt        DateTime?
+  totalRecipients    Int            @default(0)
+  sentCount          Int            @default(0)
+  failedCount        Int            @default(0)
+  rateLimitPerSecond Int            @default(20)
+  filter             Json?
+  subjectOverride    String?
+  idempotencyKey     String         @unique
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  workspace          Workspace?     @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  createdBy          User           @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  template           EmailTemplate  @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  sourceJob          Job?           @relation(fields: [sourceJobId], references: [id], onDelete: SetNull)
+  emailLogs          EmailLog[]
+  outboxEvents       OutboxEvent[]
+
+  @@index([status, scheduleAt])
+  @@index([workspaceId, status, createdAt])
+  @@index([sourceJobId, createdAt])
+}
+
+model EmailLog {
+  id                String         @id @default(uuid())
+  emailJobId        String
+  contactId         String
+  providerMessageId String?
+  idempotencyKey    String         @unique
+  status            EmailLogStatus @default(QUEUED)
+  attemptCount      Int            @default(0)
+  errorMessage      String?
+  sentAt            DateTime?
+  openedAt          DateTime?
+  clickedAt         DateTime?
+  metadata          Json?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  emailJob          EmailJob       @relation(fields: [emailJobId], references: [id], onDelete: Cascade)
+  contact           Contact        @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([emailJobId, contactId])
+  @@index([status, createdAt])
+  @@index([providerMessageId])
+}
+
+model FailedJob {
+  id           String   @id @default(uuid())
+  workspaceId  String?
+  queueName    String
+  jobId        String?
+  bullJobId    String
+  reason       String
+  payload      Json?
+  attemptCount Int      @default(0)
+  nextRetryAt  DateTime?
+  resolvedAt   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  workspace    Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  sourceJob    Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([queueName, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([jobId])
+}
+
+model DeadLetterJob {
+  id          String             @id @default(uuid())
+  queueName   String
+  bullJobId   String             @unique
+  payload     Json?
+  reason      String
+  status      QueueFailureStatus @default(OPEN)
+  recoveredAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([queueName, status])
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid())
+  aggregateType String
+  aggregateId   String
+  eventType     String
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  availableAt   DateTime     @default(now())
+  attempts      Int          @default(0)
+  errorMessage  String?
+  dispatchedAt  DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  jobId         String?
+  emailJobId    String?
+  job           Job?         @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  emailJob      EmailJob?    @relation(fields: [emailJobId], references: [id], onDelete: SetNull)
+
+  @@index([status, availableAt])
+  @@index([aggregateType, aggregateId])
+}
+
+model WorkerHeartbeat {
+  id         String   @id @default(uuid())
+  workerName String   @unique
+  queueName  String
+  status     String
+  metadata   Json?
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([queueName, lastSeenAt])
+}
